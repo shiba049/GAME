@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ゲームは世界共通言語だ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    /* ─── ローディング画面 ─── */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+    }
+
+    #loading-screen.hidden {
+      display: none;
+      /* JavaScriptが.hiddenを追加したら非表示になる */
+    }
+
+    .loading-text {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      color: #c8ff00;
+      letter-spacing: 4px;
+      margin-bottom: 24px;
+      animation: blink 0.8s step-end infinite;
+    }
+
+    .scanline-box {
+      width: 260px;
+      height: 180px;
+      border: 2px solid #c8ff00;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      padding: 20px;
+    }
+
+    .scanline-box::after {
+      /* 横縞のスキャンライン効果を疑似要素で作る */
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0,0,0,0.25) 3px,
+        rgba(0,0,0,0.25) 4px
+      );
+      pointer-events: none;
+    }
+
+    .retro-line {
+      font-family: 'Share Tech Mono', monospace;
+      color: #c8ff00;
+      font-size: 11px;
+      letter-spacing: 2px;
+      animation: blink 1.2s step-end infinite;
+      text-align: center;
+    }
+
+    /* 点滅のタイミングをずらして順番に光って見せる */
+    .retro-line:nth-child(2) { animation-delay: 0.2s; }
+    .retro-line:nth-child(3) { animation-delay: 0.4s; font-size: 18px; }
+    .retro-line:nth-child(4) { animation-delay: 0.6s; }
+
+    .progress-bar {
+      width: 200px;
+      height: 8px;
+      border: 1px solid #c8ff00;
+      margin-top: 20px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #c8ff00;
+      width: 0%;
+      animation: fillBar 2.5s linear forwards;
+      /* forwardsで終了後もその状態をキープ */
+    }
+
+    /* ─── アニメーション定義 ─── */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+
+    @keyframes fillBar {
+      0%   { width: 0%; }
+      100% { width: 100%; }
+    }
+
+    /* ─── メインコンテンツ ─── */
+    #main {
+      background: #c8ff00;
+      min-height: 100vh;
+      display: none;
+      /* JavaScriptで.visibleが追加されるまで非表示 */
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    #main.visible {
+      display: flex;
+    }
+
+    /* ─── スクロールアニメーション ─── */
+    .reveal {
+      opacity: 0;
+      /* 最初は透明 */
+      transform: translateY(40px);
+      /* 40px下にずらしておく */
+      transition: opacity 0.7s ease, transform 0.7s ease;
+      /* 変化を0.7秒かけてなめらかに */
+    }
+
+    .reveal.active {
+      opacity: 1;
+      transform: translateY(0);
+      /* .activeが追加されると元の位置に戻りながら表示される */
+    }
+
+    /* ─── トップセクション ─── */
+    .top-section {
+      width: 100%;
+      max-width: 600px;
+      padding: 48px 24px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .h-lines {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+
+    .h-line {
+      width: 100%;
+      height: 2px;
+      background: #000;
+    }
+
+    .power-icon {
+      font-size: 32px;
+      color: #000;
+      margin-bottom: 12px;
+    }
+
+    .lang-text {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 900;
+      font-size: 13px;
+      color: #000;
+      letter-spacing: 2px;
+      text-align: center;
+      margin: 6px 0;
+    }
+
+    .lang-text.en {
+      font-size: 15px;
+    }
+
+    /* ─── メイン見出し ─── */
+    .main-title {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 900;
+      font-size: clamp(36px, 10vw, 72px);
+      /* clamp：画面幅に応じて36px〜72pxの間で可変 */
+      color: #000;
+      text-align: center;
+      line-height: 1.1;
+      padding: 16px 24px;
+      width: 100%;
+      max-width: 600px;
+      border-top: 3px solid #000;
+      border-bottom: 3px solid #000;
+      margin: 16px 0;
+    }
+
+    /* ─── 楕円セクション ─── */
+    .oval-section {
+      width: 100%;
+      max-width: 600px;
+      padding: 0 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* パックマンの目 */
+    .eyes-wrap {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      margin-bottom: 8px;
+    }
+
+    .eye {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 900;
+      font-size: 64px;
+      color: #000;
+      line-height: 1;
+    }
+
+    .oval-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      margin: 20px 0;
+    }
+
+    .oval {
+      width: 80%;
+      aspect-ratio: 1.6 / 1;
+      /* 縦横比1.6:1の楕円 */
+      background: #000;
+      border-radius: 50%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .oval-text {
+      font-family: 'Share Tech Mono', monospace;
+      color: #c8ff00;
+      font-size: 13px;
+      letter-spacing: 2px;
+      animation: blink 1.5s step-end infinite;
+      text-align: center;
+      padding: 0 24px;
+    }
+
+    /* ─── アイコンセクション ─── */
+    .icons-section {
+      width: 100%;
+      max-width: 600px;
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .icons-label-row {
+      display: flex;
+      justify-content: space-around;
+      width: 100%;
+    }
+
+    .icon-label {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 900;
+      font-size: 14px;
+      color: #000;
+      text-align: center;
+      flex: 1;
+    }
+
+    .icons-row {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      width: 100%;
+      gap: 12px;
+    }
+
+    .game-icon {
+      background: #000;
+      border-radius: 20px;
+      width: 90px;
+      height: 90px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 40px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    /* コントローラーの左右の出っ張りを疑似要素で表現 */
+    .game-icon::before,
+    .game-icon::after {
+      content: '';
+      position: absolute;
+      background: #000;
+      width: 14px;
+      height: 50px;
+      border-radius: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .game-icon::before { left: -10px; }
+    .game-icon::after  { right: -10px; }
+
+    /* ─── 締めコピー ─── */
+    .final-copy {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 900;
+      font-size: clamp(32px, 9vw, 64px);
+      color: #000;
+      text-align: center;
+      padding: 32px 24px 48px;
+      line-height: 1.6;
+      width: 100%;
+      max-width: 600px;
+    }
+
+    /* ─── フッター ─── */
+    .footer {
+      width: 100%;
+      background: #000;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .footer-lines {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 8px;
+    }
+
+    .footer-line {
+      width: 100%;
+      height: 1px;
+      background: #c8ff00;
+      opacity: 0.4;
+    }
+
+    .now-loading {
+      font-family: 'Share Tech Mono', monospace;
+      color: #c8ff00;
+      font-size: 12px;
+      letter-spacing: 4px;
+      animation: blink 1s step-end infinite;
+    }
+    /* ─── PVセクション ─── */
+.pv-section {
+  width: 100%;
+  padding: 40px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.pv-title {
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 900;
+  font-size: 16px;
+  color: #000;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 0 24px;
+}
+
+.pv-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 24px;
+}
+
+.pv-scroll-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.pv-track {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+}
+
+.pv-card {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.pv-card:hover {
+  transform: translateY(-4px);
+}
+
+.pv-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 3px solid #000;
+}
+
+.pv-label {
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 900;
+  font-size: 12px;
+  color: #000;
+  letter-spacing: 1px;
+}
+
+.pv-btn {
+  background: #000;
+  color: #c8ff00;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 2px;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.pv-hint {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: rgba(0,0,0,0.4);
+  letter-spacing: 3px;
+}
+
+  </style>
+</head>
+<body>
+
+  <!-- ローディング画面 -->
+  <div id="loading-screen">
+    <div class="loading-text">GAME SYSTEM BOOTING...</div>
+    <div class="scanline-box">
+      <div class="retro-line">▸ INITIALIZING...</div>
+      <div class="retro-line">▸ CONNECTING PLAYERS</div>
+      <div class="retro-line">GAME START</div>
+      <div class="retro-line">▸ WORLD LOADING...</div>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <div id="main">
+
+    <!-- トップ -->
+    <div class="top-section">
+      <div class="h-lines reveal">
+        <div class="h-line"></div>
+        <div class="h-line"></div>
+        <div class="h-line"></div>
+      </div>
+      <div class="power-icon reveal">⏻</div>
+      <div class="lang-text reveal">无需翻訳，瞬息相通</div>
+      <div class="lang-text en reveal">No Translation Needed. Just Play.</div>
+    </div>
+
+    <!-- メイン見出し：<br>で「ゲームは」と「世界共通言語だ」の間で改行 -->
+    <div class="main-title reveal">ゲームは<br>世界共通言語だ</div>
+
+    <!-- 楕円セクション -->
+    <div class="oval-section">
+      <div class="lang-text reveal">게임은 세계 공통어다</div>
+      <div class="lang-text en reveal">Keine Übersetzung nötig. Spiel einfach.</div>
+
+      <!-- パックマンの目 -->
+      <div class="eyes-wrap reveal">
+  <img src="eye.png" width="200" height="100">
+</div>
+
+      <!-- 黒い楕円 -->
+      <div class="oval-wrap reveal">
+        <div class="oval">
+          <div class="oval-text">Your Ultimate Quest<br>Begins Now..........</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- アイコンセクション -->
+    <!-- 画像に置き換える場合：<div class="game-icon">🏆</div> を
+         <img src="画像ファイル名.png" width="90" height="90"> に変える -->
+    <div class="icons-section">
+      <div class="icons-label-row reveal">
+        <div class="icon-label">世界１位か</div>
+        <div class="icon-label">繋がる絆か</div>
+        <div class="icon-label">最高の仲間か</div>
+      </div>
+      <div class="icons-row reveal">
+        <img src="Hand.png" width="90" height="90"> 
+        <img src="Heat.png" width="90" height="90"> 
+        <img src="Human.png" width="90" height="90"> 
+      </div>
+    </div>
+
+  
+
+    <!-- 締めコピー -->
+    <div class="final-copy reveal">さぁ、<br>何が欲しい？</div>
+
+      <div class="new-section reveal">
+  <p class="lang-text">例え、国籍が違っていても、年齢が離れていても、<br>価値観が違っていても、誰でも<br>繋がれる<br>きっとあなただけの冒険が<br>ずっとそこで待っている</p>
+</div>
+
+<div class="final-copy reveal">ここにしかない<br>出会いと<br>感動を求めて</div>
+
+<!-- PVセクション -->
+<div class="pv-section reveal">
+  <p class="pv-title">世界中で、今日も誰かが起動している</p>
+  <div class="pv-scroll-wrap">
+    <div class="pv-track">
+
+      <!-- 学マス -->
+      <a class="pv-card" href="https://youtu.be/cQcdUgNMgB0" target="_blank">
+        <img src="https://img.youtube.com/vi/cQcdUgNMgB0/maxresdefault.jpg" alt="学マス">
+        <div class="pv-label">学園アイドルマスター</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- ゼルダ -->
+      <a class="pv-card" href="https://youtu.be/OMw-xmBEWuE" target="_blank">
+        <img src="https://img.youtube.com/vi/OMw-xmBEWuE/maxresdefault.jpg" alt="ゼルダ">
+        <div class="pv-label">ゼルダの伝説</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- ペルソナ5X -->
+      <a class="pv-card" href="https://youtu.be/rdwRWnYHiNU" target="_blank">
+        <img src="https://img.youtube.com/vi/rdwRWnYHiNU/maxresdefault.jpg" alt="ペルソナ">
+        <div class="pv-label">ペルソナ5X</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- FF -->
+      <a class="pv-card" href="https://youtu.be/uVmCQ4c68cY" target="_blank">
+        <img src="https://img.youtube.com/vi/uVmCQ4c68cY/maxresdefault.jpg" alt="FF">
+        <div class="pv-label">ファイナルファンタジー9</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- ストファイ -->
+      <a class="pv-card" href="https://youtu.be/hDjW3RF2nUQ" target="_blank">
+        <img src="https://img.youtube.com/vi/hDjW3RF2nUQ/maxresdefault.jpg" alt="ストファイ">
+        <div class="pv-label">ストリートファイター6</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- あつもり -->
+      <a class="pv-card" href="https://youtu.be/UcB9KrrD26M" target="_blank">
+        <img src="https://img.youtube.com/vi/UcB9KrrD26M/maxresdefault.jpg" alt="あつもり">
+        <div class="pv-label">あつまれ どうぶつの森</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+      <!-- 原神 -->
+      <a class="pv-card" href="https://youtu.be/jtpX8a8G3q0" target="_blank">
+        <img src="https://img.youtube.com/vi/jtpX8a8G3q0/maxresdefault.jpg" alt="原神">
+        <div class="pv-label">原神</div>
+        <div class="pv-btn">▶ PVを見る</div>
+      </a>
+
+    </div>
+  </div>
+  <p class="pv-hint">← スクロールして見る →</p>
+</div>
+
+<div class="final-copy reveal">全力で<br>遊べ！</div>
+
+
+    <!-- フッター -->
+    <div class="footer reveal">
+      <div class="footer-lines">
+        <div class="footer-line"></div>
+        <div class="footer-line"></div>
+        <div class="footer-line"></div>
+      </div>
+      <div class="now-loading">GAME START!.....</div>
+    </div>
+
+  </div>
+
+  <script>
+    // ページ読み込み完了後に実行
+    window.addEventListener('load', () => {
+
+      // 3秒後にローディング画面を隠してメインを表示
+      setTimeout(() => {
+        document.getElementById('loading-screen').classList.add('hidden');
+        document.getElementById('main').classList.add('visible');
+        checkReveal(); // 切り替え直後に画面内の要素をチェック
+      }, 3000); // ←ここの数字(ミリ秒)を変えると時間が変わる
+
+    });
+
+    // スクロールで要素を表示する関数
+    function checkReveal() {
+      const reveals = document.querySelectorAll('.reveal');
+      // .revealクラスを持つ全要素を取得
+
+      reveals.forEach(el => {
+        const rect = el.getBoundingClientRect();
+        // 各要素が画面のどこにいるか取得
+
+        if (rect.top < window.innerHeight - 60) {
+          // 要素が画面内に入ったら.activeを追加→表示される
+          el.classList.add('active');
+        }
+      });
+    }
+
+    // スクロールのたびにcheckRevealを実行
+    window.addEventListener('scroll', checkReveal);
+  </script>
+
+</body>
+</html>
